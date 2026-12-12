@@ -502,8 +502,8 @@ impl ModeConfig {
         if slot >= 4 {
             return Err(Error::InvalidDpiSlot(slot + 1));
         }
-        for i in 3..=6 {
-            self.data[i] &= 0x3f;
+        for byte in &mut self.data[3..=6] {
+            *byte &= 0x3f;
         }
         self.data[3 + slot] |= 0x80;
         Ok(())
