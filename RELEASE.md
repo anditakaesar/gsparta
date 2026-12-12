@@ -1,28 +1,30 @@
-# gsparta v1.0.0
+# gsparta v2.0.0
 
-First stable release of **gsparta**, a Linux CLI configuration tool for the **Logitech G300 / G300s** gaming mouse (`046d:c246`) written in Rust.
+Release **v2.0.0** introduces **`gsparta-gui`**, a live, strictly read-only desktop inspector for **Logitech G300 / G300s** mice (`046d:c246`) built with `egui 0.36` (`glow` OpenGL renderer) and Linux `hidraw`, alongside the existing lightweight `gsparta` CLI.
 
-## Highlights
+## What's New in v2.0.0
 
-- **Strictly Read-Only Inspection**
-  - Query the currently active hardware profile (`-a` / `--active`) without altering mouse state or LEDs.
-  - Print a single onboard profile (`-p F3|F4|F5`) or all three at once (`-p all`, marking the active mode).
-  - Scripting-friendly output modes: `--short` (bare mode name for Waybar/Polybar/scripts) and `--json`.
-- **Full Onboard Profile Configuration**
-  - Configure LED colour (`--colour`), USB polling rate (`--rate`: `125`/`250`/`500`/`1000` Hz), DPI slots 1–4 (`-A`..`-D`), default DPI slot (`--default-dpi`), and DPI shift (`--dpi-shift`, `--enable-dpi-shift`, `--no-dpi-shift`).
-  - Remap all 9 programmable buttons (`-1`..`-9`, `--left`, `--right`, `--middle`, `--G1`..`--G9`) to mouse buttons (`Button1`–`Button11`), special actions (`ModeSwitch`, `DPICycle`, `DPIShift`, `DPIUp`, `DPIDown`, `DPIDefault`), modifiers, and USB HID keys (including `Num+` and `NONE`).
-  - List all valid actions, modifiers, and HID keys offline via `--list-keys`.
-- **Safe Hardware Writes**
-  - Post-write read-back verification ensures flash writes succeeded.
-  - Automatically restores the previously active profile after writes (when `--select` is not explicitly specified) so mouse LEDs stay on.
-  - RAII USB interface handling detaches and automatically reattaches the Linux kernel HID driver on exit.
-- **Backup, Restore & Factory Reset**
-  - Export all onboard profiles to human-readable TOML (`--export <PATH|->`) and restore full or partial profiles (`--import <PATH>`).
-  - Reset any profile or all profiles to stock Logitech G300s defaults (`--reset <F3|F4|F5|all>`).
+- **Live Read-Only GUI Inspector (`gsparta-gui`)**
+  - Visualizes the active hardware profile (`F3`, `F4`, or `F5`), live cycled DPI, LED colour, USB polling rate, DPI slots (marking both **Active** and stored **Default**), DPI shift, and all 9 button bindings (`Button1`–`G9`) anchored to a traced Logitech G300s SVG outline.
+  - Adapts automatically to system Dark and Light themes and switches cleanly between wide 3-column callout layout and compact scrollable layout on narrow screens or high zoom.
+- **Zero-Refresh Live `hidraw` Monitoring**
+  - Reads feature reports (`0xF0`, `0xF3`–`0xF5`) and live input streams via Linux `/dev/hidraw*` without detaching the kernel `usbhid` driver—no cursor freezes and no manual refresh button needed.
+  - Automatically follows hardware `ModeSwitch` and `DPICycle` changes in real time and auto-reconnects after unplug/replug or external CLI `gsparta --modify` commands.
+  - Decodes live active DPI slot from `0x03f0` (`DeviceStatus`) separately from the stored flash default DPI slot.
+- **Real-Time Button Click Highlighting**
+  - Highlights pressed buttons (`Button1`–`G9`) on both the mouse SVG markers and callout cards with a brief flash decay—including when the GUI window is in the background.
+  - Matches mouse actions (`Button1`–`Button11`), keyboard/modifier bindings scoped strictly to the G300s `input1` HID stream, and inferred `ModeSwitch` / `DPICycle` status-transition pulses.
+- **Offline Demo Preview (`--demo`)**
+  - Preview all 3 stock profiles (`F3`, `F4`, `F5`) and click-flash animations without a connected mouse via `gsparta-gui --demo` (or `--demo --mode F4`).
+- **Lean Optional Packaging & Updated `udev` Rules**
+  - GUI dependencies are gated behind `--features gui` (`glow` OpenGL renderer), keeping the default `gsparta` CLI build lightweight with zero GUI dependencies.
+  - Updated `contrib/99-logitech-g300s.rules` to grant `uaccess` on both `SUBSYSTEM=="usb"` and `SUBSYSTEM=="hidraw"`.
 
 ## Installation
 
 ### Prebuilt Linux Binaries (`x86_64` & `aarch64`)
+
+Each release archive includes both `gsparta` (CLI) and `gsparta-gui` (GUI inspector):
 
 1. Download the tarball for your architecture and `SHA256SUMS.txt` from the release assets.
 2. Verify the checksum:
@@ -31,16 +33,19 @@ First stable release of **gsparta**, a Linux CLI configuration tool for the **Lo
    ```
 3. Extract and install:
    ```bash
-   tar -xzf gsparta-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
-   cd gsparta-v1.0.0-x86_64-unknown-linux-gnu
+   tar -xzf gsparta-v2.0.0-x86_64-unknown-linux-gnu.tar.gz
+   cd gsparta-v2.0.0-x86_64-unknown-linux-gnu
    sudo install -Dm755 gsparta /usr/local/bin/gsparta
+   sudo install -Dm755 gsparta-gui /usr/local/bin/gsparta-gui
    ```
 
-> **Runtime requirement**: `libusb-1.0` (`libusb-1.0-0` on Debian/Ubuntu, `libusb1` on Fedora, `libusb` on Arch).
+> **Runtime requirements**:
+> - `gsparta` (CLI): `libusb-1.0` (`libusb-1.0-0` on Debian/Ubuntu, `libusb1` on Fedora, `libusb` on Arch).
+> - `gsparta-gui` (GUI): Wayland or X11 with OpenGL (`glow`).
 
-### Install `udev` Permissions Rule
+### Install / Update `udev` Permissions Rule
 
-To run `gsparta` without `sudo`:
+> **Upgrading from v1.0.0**: Reinstall `contrib/99-logitech-g300s.rules` so non-root access is granted to both USB and `hidraw` interfaces for live GUI monitoring.
 
 ```bash
 sudo cp contrib/99-logitech-g300s.rules /etc/udev/rules.d/
@@ -50,21 +55,27 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ### Build from Source
 
 ```bash
-cargo install --git https://github.com/anditakaesar/gsparta --tag v1.0.0
+# CLI only (zero GUI dependencies)
+cargo install --git https://github.com/anditakaesar/gsparta --tag v2.0.0 --bin gsparta
+
+# Live GUI inspector (requires Rust 1.95+)
+cargo install --git https://github.com/anditakaesar/gsparta --tag v2.0.0 --features gui --bin gsparta-gui
 ```
 
 ## Quick Examples
 
 ```bash
-# Check active profile (read-only)
+# Launch live read-only GUI inspector
+gsparta-gui
+
+# Preview GUI offline without a connected mouse
+gsparta-gui --demo --mode F4
+
+# Check active profile via CLI (read-only)
 gsparta --active
 gsparta --active --short
 
-# Inspect all profiles
-gsparta --print all
-gsparta --print F3 --json
-
-# Modify F3 colour, rate, and buttons
+# Modify F3 colour, rate, and buttons via CLI
 gsparta --modify F3 --colour magenta --rate 1000 --G8 LeftCtrl+Tab --G9 LeftCtrl+LeftShift+Tab
 
 # Backup and restore all onboard profiles as TOML

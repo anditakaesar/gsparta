@@ -1,9 +1,9 @@
 [package]
 name = "gsparta"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 license = "GPL-2.0-only"
-description = "Linux CLI configuration tool for Logitech G300/G300s mice"
+description = "Linux CLI configuration tool and live GUI inspector for Logitech G300/G300s mice"
 readme = "README.md"
 
 [features]

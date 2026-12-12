@@ -465,11 +465,16 @@ fn draw_button_card(
         StrokeKind::Inside,
     );
 
-    let header_text = if pressed {
-        format!("● {} · {}", h.code, h.position_label)
-    } else {
-        format!("{} · {}", h.code, h.position_label)
-    };
+    if pressed {
+        let dot_x = match align {
+            Align::RIGHT => rect.left() + 12.0,
+            _ => rect.right() - 12.0,
+        };
+        ui.painter()
+            .circle_filled(Pos2::new(dot_x, rect.center().y), 3.8, press_accent);
+    }
+
+    let header_text = format!("{} · {}", h.code, h.position_label);
     let header_color = if pressed { press_accent } else { weak_color };
 
     let inner = rect.shrink2(Vec2::new(10.0, 6.0));

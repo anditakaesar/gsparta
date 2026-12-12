@@ -62,11 +62,17 @@ jobs:
       - name: Check formatting
         run: cargo fmt -- --check
 
-      - name: Run Clippy
+      - name: Run Clippy (CLI)
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Run test suite
+      - name: Run Clippy (CLI + GUI)
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: Run test suite (CLI)
         run: cargo test --locked
+
+      - name: Run test suite (CLI + GUI)
+        run: cargo test --locked --all-features
 
   build:
     name: Build (${{ matrix.target }})
@@ -95,11 +101,15 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary
-        run: cargo build --release --locked
+      - name: Build release binaries
+        run: |
+          cargo build --release --locked --bin gsparta
+          cargo build --release --locked --features gui --bin gsparta-gui
 
-      - name: Smoke-test binary version
-        run: ./target/release/gsparta --version
+      - name: Smoke-test binary versions
+        run: |
+          ./target/release/gsparta --version
+          ./target/release/gsparta-gui --version
 
       - name: Package release archive
         shell: bash
@@ -107,7 +117,7 @@ jobs:
           set -euo pipefail
           STAGE="gsparta-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "${STAGE}/contrib" dist
-          cp target/release/gsparta "${STAGE}/"
+          cp target/release/gsparta target/release/gsparta-gui "${STAGE}/"
           cp LICENSE README.md RELEASE.md "${STAGE}/"
           cp contrib/99-logitech-g300s.rules "${STAGE}/contrib/"
           tar -czf "dist/${STAGE}.tar.gz" "${STAGE}"
