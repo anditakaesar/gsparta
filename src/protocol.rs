@@ -2,7 +2,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::error::{Error, Result};
-use crate::keys::{BUTTON_ACTIONS, MODIFIERS, hid_key_name};
+use crate::keys::{ButtonAction, ButtonBinding, Modifiers};
 
 /// Logitech G300 / G300s USB Vendor ID.
 pub const VENDOR_ID: u16 = 0x046d;
@@ -204,6 +204,241 @@ impl ModeConfig {
         Self { data }
     }
 
+    /// Construct the stock Logitech G300/G300s factory default configuration for `mode`.
+    #[must_use]
+    pub fn factory_default(mode: Mode) -> Self {
+        let mut raw = [0u8; MODE_REPORT_LEN];
+        raw[0] = mode.report_id() as u8;
+        let mut cfg = Self::from_raw(raw);
+
+        match mode {
+            Mode::F3 => {
+                cfg.set_colour(Colour::Cyan);
+                cfg.set_report_rate(ReportRate::Hz500);
+                let _ = cfg.set_dpi(0, 500);
+                let _ = cfg.set_dpi(1, 1000);
+                let _ = cfg.set_dpi(2, 1500);
+                let _ = cfg.set_dpi(3, 2500);
+                let _ = cfg.set_default_dpi(1);
+                cfg.disable_dpi_shift();
+                let _ = cfg.set_button(
+                    1,
+                    ButtonBinding {
+                        action: ButtonAction::Button1,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    2,
+                    ButtonBinding {
+                        action: ButtonAction::Button2,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    3,
+                    ButtonBinding {
+                        action: ButtonAction::Button3,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    4,
+                    ButtonBinding {
+                        action: ButtonAction::Button6,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    5,
+                    ButtonBinding {
+                        action: ButtonAction::Button7,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    6,
+                    ButtonBinding {
+                        modifiers: Modifiers::LEFT_CTRL,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    7,
+                    ButtonBinding {
+                        modifiers: Modifiers::LEFT_ALT,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    8,
+                    ButtonBinding {
+                        action: ButtonAction::ModeSwitch,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    9,
+                    ButtonBinding {
+                        action: ButtonAction::DpiCycle,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+            }
+            Mode::F4 => {
+                cfg.set_colour(Colour::White);
+                cfg.set_report_rate(ReportRate::Hz1000);
+                let _ = cfg.set_dpi(0, 500);
+                let _ = cfg.set_dpi(1, 1000);
+                let _ = cfg.set_dpi(2, 1500);
+                let _ = cfg.set_dpi(3, 2500);
+                let _ = cfg.set_default_dpi(1);
+                let _ = cfg.set_dpi_shift(500);
+                let _ = cfg.set_button(
+                    1,
+                    ButtonBinding {
+                        action: ButtonAction::Button1,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    2,
+                    ButtonBinding {
+                        action: ButtonAction::Button2,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    3,
+                    ButtonBinding {
+                        action: ButtonAction::Button3,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    4,
+                    ButtonBinding {
+                        action: ButtonAction::Button6,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    5,
+                    ButtonBinding {
+                        action: ButtonAction::Button7,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    6,
+                    ButtonBinding {
+                        action: ButtonAction::DpiDown,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    7,
+                    ButtonBinding {
+                        action: ButtonAction::DpiUp,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    8,
+                    ButtonBinding {
+                        action: ButtonAction::ModeSwitch,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    9,
+                    ButtonBinding {
+                        action: ButtonAction::DpiShift,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+            }
+            Mode::F5 => {
+                cfg.set_colour(Colour::Blue);
+                cfg.set_report_rate(ReportRate::Hz500);
+                let _ = cfg.set_dpi(0, 1000);
+                let _ = cfg.set_dpi(1, 1000);
+                let _ = cfg.set_dpi(2, 1000);
+                let _ = cfg.set_dpi(3, 1000);
+                let _ = cfg.set_default_dpi(0);
+                cfg.disable_dpi_shift();
+                let _ = cfg.set_button(
+                    1,
+                    ButtonBinding {
+                        action: ButtonAction::Button1,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    2,
+                    ButtonBinding {
+                        action: ButtonAction::Button2,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    3,
+                    ButtonBinding {
+                        action: ButtonAction::Button3,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    4,
+                    ButtonBinding {
+                        action: ButtonAction::Button6,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    5,
+                    ButtonBinding {
+                        action: ButtonAction::Button7,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    6,
+                    ButtonBinding {
+                        modifiers: Modifiers::LEFT_CTRL,
+                        key: Some(0x06),
+                        ..ButtonBinding::UNBOUND
+                    },
+                ); // Ctrl+C
+                let _ = cfg.set_button(
+                    7,
+                    ButtonBinding {
+                        modifiers: Modifiers::LEFT_CTRL,
+                        key: Some(0x19),
+                        ..ButtonBinding::UNBOUND
+                    },
+                ); // Ctrl+V
+                let _ = cfg.set_button(
+                    8,
+                    ButtonBinding {
+                        action: ButtonAction::ModeSwitch,
+                        ..ButtonBinding::UNBOUND
+                    },
+                );
+                let _ = cfg.set_button(
+                    9,
+                    ButtonBinding {
+                        modifiers: Modifiers::LEFT_CTRL,
+                        key: Some(0x1b),
+                        ..ButtonBinding::UNBOUND
+                    },
+                ); // Ctrl+X
+            }
+        }
+
+        cfg
+    }
+
     /// Borrow the underlying 35-byte HID report.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; MODE_REPORT_LEN] {
@@ -249,7 +484,11 @@ impl ModeConfig {
         if dpi < 250 {
             return Err(Error::InvalidDpi(dpi));
         }
-        let val = if dpi >= 4000 { 0 } else { ((dpi / 250) & 0x0f) as u8 };
+        let val = if dpi >= 4000 {
+            0
+        } else {
+            ((dpi / 250) & 0x0f) as u8
+        };
         let real_dpi = if val == 0 { 4000 } else { u16::from(val) * 250 };
         self.data[3 + slot] = (self.data[3 + slot] & 0x80) | val;
         Ok(real_dpi)
@@ -289,7 +528,11 @@ impl ModeConfig {
         if dpi < 250 {
             return Err(Error::InvalidDpi(dpi));
         }
-        let val = if dpi >= 4000 { 0 } else { ((dpi / 250) & 0x0f) as u8 };
+        let val = if dpi >= 4000 {
+            0
+        } else {
+            ((dpi / 250) & 0x0f) as u8
+        };
         let real_dpi = if val == 0 { 4000 } else { u16::from(val) * 250 };
         self.data[7] = val;
         Ok(real_dpi)
@@ -308,7 +551,9 @@ impl ModeConfig {
     /// Read the 3-byte binding tuple `[button_or_action, modifier, hid_key]` for `button` (1..=9).
     pub fn button_raw(&self, button: u8) -> Result<[u8; 3]> {
         let idx = usize::from(button.checked_sub(1).ok_or(Error::InvalidButton(button))?);
-        let offset = *BUTTON_OFFSETS.get(idx).ok_or(Error::InvalidButton(button))?;
+        let offset = *BUTTON_OFFSETS
+            .get(idx)
+            .ok_or(Error::InvalidButton(button))?;
         Ok([
             self.data[offset],
             self.data[offset + 1],
@@ -319,38 +564,28 @@ impl ModeConfig {
     /// Write the 3-byte binding tuple for `button` (1..=9).
     pub fn set_button_raw(&mut self, button: u8, binding: [u8; 3]) -> Result<()> {
         let idx = usize::from(button.checked_sub(1).ok_or(Error::InvalidButton(button))?);
-        let offset = *BUTTON_OFFSETS.get(idx).ok_or(Error::InvalidButton(button))?;
+        let offset = *BUTTON_OFFSETS
+            .get(idx)
+            .ok_or(Error::InvalidButton(button))?;
         self.data[offset] = binding[0];
         self.data[offset + 1] = binding[1];
         self.data[offset + 2] = binding[2];
         Ok(())
     }
 
+    /// Read the typed binding for `button` (1..=9).
+    pub fn button(&self, button: u8) -> Result<ButtonBinding> {
+        Ok(ButtonBinding::from_bytes(self.button_raw(button)?))
+    }
+
+    /// Set the typed binding for `button` (1..=9).
+    pub fn set_button(&mut self, button: u8, binding: ButtonBinding) -> Result<()> {
+        self.set_button_raw(button, binding.to_bytes())
+    }
+
     /// Format a button's binding (modifiers, mouse button/action, and/or HID key) for display.
     pub fn format_button(&self, button: u8) -> Result<String> {
-        let [action, mods, key] = self.button_raw(button)?;
-        let mut parts = String::new();
-
-        for (bit, name) in MODIFIERS.iter().enumerate() {
-            if (mods & (1 << bit)) != 0 {
-                parts.push_str(name);
-                parts.push_str(" + ");
-            }
-        }
-
-        let button_idx = usize::from(action & 0x0f);
-        if button_idx > 0 {
-            parts.push_str(BUTTON_ACTIONS[button_idx]);
-            if key > 0 {
-                parts.push_str(" + ");
-            }
-        }
-
-        if key > 0 {
-            parts.push_str(hid_key_name(key));
-        }
-
-        Ok(parts)
+        Ok(self.button(button)?.to_string())
     }
 }
 
@@ -421,12 +656,30 @@ mod tests {
 
     #[test]
     fn decodes_active_mode_status_report() {
-        assert_eq!(Mode::from_status_report([0xf0, 0x02, 0x00, 0x00]).unwrap(), Mode::F3);
-        assert_eq!(Mode::from_status_report([0xf0, 0x12, 0x00, 0x00]).unwrap(), Mode::F4);
-        assert_eq!(Mode::from_status_report([0xf0, 0x22, 0x00, 0x00]).unwrap(), Mode::F5);
-        assert_eq!(Mode::from_status_report([0xf0, 0x80, 0x00, 0x00]).unwrap(), Mode::F3);
-        assert_eq!(Mode::from_status_report([0xf0, 0x90, 0x00, 0x00]).unwrap(), Mode::F4);
-        assert_eq!(Mode::from_status_report([0xf0, 0xa0, 0x00, 0x00]).unwrap(), Mode::F5);
+        assert_eq!(
+            Mode::from_status_report([0xf0, 0x02, 0x00, 0x00]).unwrap(),
+            Mode::F3
+        );
+        assert_eq!(
+            Mode::from_status_report([0xf0, 0x12, 0x00, 0x00]).unwrap(),
+            Mode::F4
+        );
+        assert_eq!(
+            Mode::from_status_report([0xf0, 0x22, 0x00, 0x00]).unwrap(),
+            Mode::F5
+        );
+        assert_eq!(
+            Mode::from_status_report([0xf0, 0x80, 0x00, 0x00]).unwrap(),
+            Mode::F3
+        );
+        assert_eq!(
+            Mode::from_status_report([0xf0, 0x90, 0x00, 0x00]).unwrap(),
+            Mode::F4
+        );
+        assert_eq!(
+            Mode::from_status_report([0xf0, 0xa0, 0x00, 0x00]).unwrap(),
+            Mode::F5
+        );
 
         assert!(matches!(
             Mode::from_status_report([0xf1, 0x02, 0x00, 0x00]),
@@ -436,5 +689,30 @@ mod tests {
             Mode::from_status_report([0xf0, 0x32, 0x00, 0x00]),
             Err(Error::InvalidStatusReport(_))
         ));
+    }
+
+    #[test]
+    fn builds_factory_defaults() {
+        let f3 = ModeConfig::factory_default(Mode::F3);
+        assert_eq!(f3.as_bytes()[0], 0xf3);
+        assert_eq!(f3.colour(), Some(Colour::Cyan));
+        assert_eq!(f3.report_rate(), Some(ReportRate::Hz500));
+        assert_eq!(f3.dpi(1).unwrap(), (1000, true));
+        assert_eq!(f3.dpi_shift(), None);
+        assert_eq!(f3.format_button(8).unwrap(), "ModeSwitch");
+
+        let f4 = ModeConfig::factory_default(Mode::F4);
+        assert_eq!(f4.as_bytes()[0], 0xf4);
+        assert_eq!(f4.colour(), Some(Colour::White));
+        assert_eq!(f4.report_rate(), Some(ReportRate::Hz1000));
+        assert_eq!(f4.dpi_shift(), Some(500));
+        assert_eq!(f4.format_button(9).unwrap(), "DPIShift");
+
+        let f5 = ModeConfig::factory_default(Mode::F5);
+        assert_eq!(f5.as_bytes()[0], 0xf5);
+        assert_eq!(f5.colour(), Some(Colour::Blue));
+        assert_eq!(f5.format_button(6).unwrap(), "LeftCtrl + C");
+        assert_eq!(f5.format_button(7).unwrap(), "LeftCtrl + V");
+        assert_eq!(f5.format_button(9).unwrap(), "LeftCtrl + X");
     }
 }

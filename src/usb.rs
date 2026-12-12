@@ -13,6 +13,25 @@ const HID_REQ_SET_REPORT: u8 = 0x09;
 const HID_INTERFACE: u8 = 1;
 const USB_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// Transport abstraction over the Logitech G300/G300s HID device, enabling
+/// hardware-independent testing of session and CLI workflows.
+pub trait MouseTransport {
+    /// Read the currently active hardware profile mode without issuing USB writes.
+    fn active_mode(&self) -> Result<Mode>;
+
+    /// Run the initialization sequence required before writing mode reports.
+    fn prime(&self) -> Result<()>;
+
+    /// Switch the active hardware profile mode (`F3`, `F4`, or `F5`).
+    fn select_mode(&self, mode: Mode) -> Result<()>;
+
+    /// Load the 35-byte configuration for `mode` from the mouse.
+    fn load_mode(&self, mode: Mode) -> Result<ModeConfig>;
+
+    /// Write the 35-byte configuration for `mode` to the mouse and verify readback.
+    fn save_mode(&self, mode: Mode, config: &ModeConfig) -> Result<()>;
+}
+
 /// RAII wrapper around an opened Logitech G300/G300s USB HID interface.
 ///
 /// Detaches the kernel HID driver on open and reattaches it automatically on [`Drop`].
@@ -63,8 +82,7 @@ impl G300sDevice {
     /// This performs a strictly read-only `HID GET_REPORT` on `0x03f0` and does not
     /// require calling [`Self::prime`].
     pub fn active_mode(&self) -> Result<Mode> {
-        let req_type =
-            rusb::request_type(Direction::In, RequestType::Class, Recipient::Interface);
+        let req_type = rusb::request_type(Direction::In, RequestType::Class, Recipient::Interface);
         let mut buf = [0u8; STATUS_REPORT_LEN];
 
         let read = self.handle.read_control(
@@ -92,8 +110,7 @@ impl G300sDevice {
     /// a mode is selected or switched, so read-only operations (`active_mode`, `load_mode`)
     /// should not call `prime()`.
     pub fn prime(&self) -> Result<()> {
-        let req_type =
-            rusb::request_type(Direction::Out, RequestType::Class, Recipient::Interface);
+        let req_type = rusb::request_type(Direction::Out, RequestType::Class, Recipient::Interface);
 
         let steps: &[(u16, &[u8])] = &[
             (0x03f0, &[0xf0, 0x42, 0x39, 0x00]),
@@ -127,8 +144,7 @@ impl G300sDevice {
 
     /// Switch the active hardware profile mode (`F3`, `F4`, or `F5`).
     pub fn select_mode(&self, mode: Mode) -> Result<()> {
-        let req_type =
-            rusb::request_type(Direction::Out, RequestType::Class, Recipient::Interface);
+        let req_type = rusb::request_type(Direction::Out, RequestType::Class, Recipient::Interface);
         let payload = [0xf0, mode.select_byte(), 0x00, 0x00];
 
         self.handle.write_control(
@@ -145,8 +161,7 @@ impl G300sDevice {
 
     /// Load the 35-byte configuration for `mode` from the mouse.
     pub fn load_mode(&self, mode: Mode) -> Result<ModeConfig> {
-        let req_type =
-            rusb::request_type(Direction::In, RequestType::Class, Recipient::Interface);
+        let req_type = rusb::request_type(Direction::In, RequestType::Class, Recipient::Interface);
         let mut buf = [0u8; MODE_REPORT_LEN];
 
         let read = self.handle.read_control(
@@ -169,10 +184,9 @@ impl G300sDevice {
         Ok(ModeConfig::from_raw(buf))
     }
 
-    /// Write the 35-byte configuration for `mode` to the mouse.
+    /// Write the 35-byte configuration for `mode` to the mouse and verify readback.
     pub fn save_mode(&self, mode: Mode, config: &ModeConfig) -> Result<()> {
-        let req_type =
-            rusb::request_type(Direction::Out, RequestType::Class, Recipient::Interface);
+        let req_type = rusb::request_type(Direction::Out, RequestType::Class, Recipient::Interface);
 
         let written = self.handle.write_control(
             req_type,
@@ -191,7 +205,34 @@ impl G300sDevice {
             });
         }
 
+        let verified = self.load_mode(mode)?;
+        if verified.as_bytes() != config.as_bytes() {
+            return Err(Error::WriteVerificationFailed(mode));
+        }
+
         Ok(())
+    }
+}
+
+impl MouseTransport for G300sDevice {
+    fn active_mode(&self) -> Result<Mode> {
+        Self::active_mode(self)
+    }
+
+    fn prime(&self) -> Result<()> {
+        Self::prime(self)
+    }
+
+    fn select_mode(&self, mode: Mode) -> Result<()> {
+        Self::select_mode(self, mode)
+    }
+
+    fn load_mode(&self, mode: Mode) -> Result<ModeConfig> {
+        Self::load_mode(self, mode)
+    }
+
+    fn save_mode(&self, mode: Mode, config: &ModeConfig) -> Result<()> {
+        Self::save_mode(self, mode, config)
     }
 }
 
