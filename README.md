@@ -33,7 +33,7 @@ cargo install --path .
 You can also run directly through Cargo without installing:
 
 ```bash
-cargo run -- --print F3
+cargo run -- --active
 ```
 
 ---
@@ -43,20 +43,19 @@ cargo run -- --print F3
 By default on Linux, `/dev/bus/usb/<bus>/<dev>` is owned by `root:root` and not writable by regular users. Running `gsparta` without write access will fail with:
 
 ```text
-ERROR: USB error: Access denied (insufficient permissions)
+ERROR: USB access denied (insufficient permissions for 046d:c246); install a udev rule or grant write access to the USB device node
 ```
 
 ### Option 1: Persistent `udev` rule (Recommended)
 
-Grant your active desktop user session access automatically whenever the mouse is plugged in:
+Install the bundled rule from [contrib/99-logitech-g300s.rules](contrib/99-logitech-g300s.rules):
 
 ```bash
-echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c246", MODE="0660", TAG+="uaccess"' \
-  | sudo tee /etc/udev/rules.d/99-logitech-g300s.rules
+sudo cp contrib/99-logitech-g300s.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-*(If `TAG+="uaccess"` is not supported on your distro, use `GROUP="plugdev"` instead and ensure your user is in the `plugdev` group.)*
+*(If `TAG+="uaccess"` is not supported on your distro, replace it with `GROUP="plugdev"` and ensure your user is in the `plugdev` group.)*
 
 ### Option 2: Temporary permission (resets on replug/reboot)
 
@@ -81,40 +80,59 @@ gsparta [OPTIONS]
 
 Options are processed **left-to-right**:
 
-1. `--modify <MODE>` loads `<MODE>` from the mouse into an in-memory buffer.
-2. Subsequent modification flags (`--colour`, `--rate`, `-A`..`-D`, `--default-dpi`, `--dpi-shift`, `--no-dpi-shift`) mutate that loaded mode.
-3. The modified mode is automatically written back to the mouse when you switch to another `--modify`, call `--select`, or when the command finishes.
-4. Modification flags passed **before** `--modify <MODE>` will fail with an error.
+1. Read-only commands (`--active`, `--print`, `--export`) never write to the mouse or alter its LED state.
+2. `--modify <MODE>` loads `<MODE>` into an in-memory buffer.
+3. Subsequent modification flags (`--colour`, `--rate`, `-A`..`-D`, `--default-dpi`, `--dpi-shift`, `--enable-dpi-shift`, `--no-dpi-shift`, `-1`..`-9`) mutate that loaded mode.
+4. Pending edits are written back to hardware (with post-write read-back verification) before any `--print`, `--select`, `--modify`, `--reset`, `--export`, `--import`, or on exit.
+5. After any write operation without an explicit `--select`, `gsparta` restores the previously active mode so the mouse LEDs remain on.
 
 > [!NOTE]
 > The mouse temporarily detaches from the kernel HID driver while `gsparta` communicates with it and reattaches automatically on exit (even on error). Saving a mode takes ~500 ms due to hardware write timing.
 
 ### Options Reference
 
+#### Query & Output Options
+
 | Short | Long | Argument | Description |
 | :--- | :--- | :--- | :--- |
 | `-h` | `--help` | — | Print help message and exit |
 | `-V` | `--version` | — | Print version information and exit |
+| — | `--list-keys` | — | List all valid mouse actions, modifiers, and USB HID keys |
 | `-a` | `--active` | — | Print the currently active hardware mode (`F3`, `F4`, or `F5`); strictly read-only |
-| `-p` | `--print` | `<MODE>` | Read and print configuration for `MODE` (`F3`, `F4`, or `F5`) |
+| `-p` | `--print` | `<MODE\|all>` | Read and print configuration for `F3`, `F4`, `F5`, or `all` (marks active mode) |
+| — | `--short` | — | Concise output (e.g. bare `F3` for `--active`, useful for scripts/status bars) |
+| — | `--json` | — | Format `--active` and `--print` output as JSON |
+
+#### Profile Management
+
+| Short | Long | Argument | Description |
+| :--- | :--- | :--- | :--- |
 | `-s` | `--select` | `<MODE>` | Switch the mouse's active hardware profile to `MODE` (`F3`, `F4`, or `F5`) |
 | `-m` | `--modify` | `<MODE>` | Load `MODE` (`F3`, `F4`, or `F5`) for subsequent modification flags |
-| `-c` | `--colour`, `--color` | `<COLOUR>` | Set LED colour for the currently modified mode |
+| — | `--reset` | `<MODE\|all>` | Reset `MODE` (or `all`) to stock Logitech G300s factory defaults |
+| — | `--export` | `<PATH\|->` | Export `F3`, `F4`, and `F5` as TOML to `PATH` (or stdout with `-`); strictly read-only |
+| — | `--import` | `<PATH>` | Import one or more profiles (`[f3]`, `[f4]`, `[f5]`) from a TOML file and save to hardware |
+
+#### Mode Modification Options (must follow `--modify <MODE>`)
+
+| Short | Long | Argument | Description |
+| :--- | :--- | :--- | :--- |
+| `-c` | `--colour`, `--color` | `<COLOUR>` | Set LED colour |
 | `-r` | `--rate` | `<HZ>` | Set USB polling report rate in Hz |
-| `-A` | — | `<DPI>` | Set DPI slot #1 |
-| `-B` | — | `<DPI>` | Set DPI slot #2 |
-| `-C` | — | `<DPI>` | Set DPI slot #3 |
-| `-D` | — | `<DPI>` | Set DPI slot #4 |
-| `-F` | `--default-dpi` | `<1..4>` | Set which DPI slot (1–4) is active by default in this mode |
+| `-A`..`-D` | — | `<DPI>` | Set DPI slot #1..#4 |
+| `-F` | `--default-dpi` | `<1..4>` | Set default DPI slot |
 | `-S` | `--dpi-shift` | `<DPI>` | Set DPI shift value and enable DPI shift |
+| `-E` | `--enable-dpi-shift` | — | Enable DPI shift keeping its previously stored DPI value |
 | `-U` | `--no-dpi-shift` | — | Disable DPI shift (preserves stored DPI shift value) |
+| `-1`..`-9` | `--left`, `--right`, `--middle`, `--G1`..`--G9` | `<BINDING>` | Bind button 1..9 to a mouse action, modifier(s), and/or HID key |
 
 ### Accepted Values
 
-- **`<MODE>`** (case-insensitive): `F3`, `F4`, `F5`
+- **`<MODE>`** (case-insensitive): `F3`, `F4`, `F5` (or `all` for `--print` and `--reset`)
 - **`<COLOUR>`** (case-insensitive): `black` (LED off), `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`
 - **`<HZ>`**: `125`, `250`, `500`, `1000`
 - **`<DPI>`**: Integer from `250` to `4000`, quantized down to 250 DPI hardware steps (`250`, `500`, `750`, ..., `4000`; values `>= 4000` map to `4000`)
+- **`<BINDING>`** (case-insensitive, `+`-delimited): Combine zero or more modifiers (`LeftCtrl`, `LeftShift`, `LeftAlt`, `Super_L`, `RightCtrl`, `RightShift`, `RightAlt`, `Super_R`), an optional mouse action (`Button1`–`Button11`, `DPIUp`, `DPIDown`, `DPICycle`, `ModeSwitch`, `DPIShift`, `DPIDefault`), and/or a USB HID key (run `gsparta --list-keys` for the complete list), or `NONE` to unbind.
 
 ---
 
@@ -124,21 +142,32 @@ Options are processed **left-to-right**:
 
 ```bash
 gsparta --active
+# Active Mode: F5
+
+# Bare output for scripts / Waybar / Polybar
+gsparta --active --short
+# F5
+
+# JSON output
+gsparta --active --json
+# {"active":"F5"}
 ```
 
-Sample output:
-
-```text
-Active Mode: F3
-```
-
-### Print Mode Configuration
+### Print Profiles
 
 ```bash
+# Print a single profile
 gsparta --print F3
+
+# Print all 3 profiles (marks the active one)
+gsparta --print all
+
+# Print as JSON
+gsparta --print F5 --json
+gsparta --print all --json
 ```
 
-Sample output:
+Sample human-readable output:
 
 ```text
 Printing Mode: F3
@@ -160,49 +189,59 @@ Printing Mode: F3
   G9:                  DPICycle
 ```
 
-Print all three onboard profiles at once:
+### Remap Buttons, LED Colour, Report Rate, and DPI
 
 ```bash
-gsparta -p F3 -p F4 -p F5
+# Remap G8/G9 to browser tab switching and update LED colour
+gsparta --modify F3 --colour magenta --G8 LeftCtrl+Tab --G9 LeftCtrl+LeftShift+Tab --print F3
+
+# Configure DPI slots, default slot, and DPI shift
+gsparta --modify F4 -A 500 -B 1000 -C 1500 -D 2500 --default-dpi 2 --dpi-shift 500
+
+# Unbind a button
+gsparta --modify F5 --G9 NONE
 ```
 
-### Switch Active Profile
+### Backup, Edit, and Restore Profiles via TOML
 
 ```bash
-gsparta --select F4
+# Export all 3 onboard profiles to a TOML file (or `-` for stdout)
+gsparta --export g300s-profiles.toml
+
+# Restore profiles from TOML (you may also keep only [f3], [f4], or [f5] for partial import)
+gsparta --import g300s-profiles.toml
+
+# Reset a single profile (or `all`) to stock factory defaults
+gsparta --reset F4
 ```
 
-### Change LED Colour and Report Rate
+Example TOML profile format:
 
-```bash
-gsparta --modify F3 --colour cyan --rate 1000
-```
+```toml
+[f3]
+colour = "cyan"
+report_rate = 500
+dpi = [500, 1000, 1500, 2500]
+default_dpi = 2
+dpi_shift = 4000
+dpi_shift_enabled = false
 
-### Configure DPI Levels, Default Slot, and DPI Shift
-
-```bash
-gsparta --modify F3 -A 500 -B 1000 -C 1500 -D 2500 --default-dpi 2 --dpi-shift 500
-```
-
-Disable DPI shift on `F3`:
-
-```bash
-gsparta --modify F3 --no-dpi-shift
-```
-
-### Edit Multiple Modes, Select, and Verify
-
-Because `--select` flushes any pending `--modify` before running, you can modify, activate, and inspect the saved state in one command:
-
-```bash
-gsparta --modify F3 --colour magenta --rate 500 --select F3 --print F3
+[f3.buttons]
+left = "Button1"
+right = "Button2"
+middle = "Button3"
+g4 = "Button6"
+g5 = "Button7"
+g6 = "LeftCtrl"
+g7 = "LeftAlt"
+g8 = "ModeSwitch"
+g9 = "DPICycle"
 ```
 
 ---
 
-## Current Limitations
+## Hardware Notes
 
-- **Button remapping CLI flags** (`--1`..`--9`, `--listkeys`) are not yet implemented in the CLI. Existing button bindings are decoded and displayed by `--print` (and raw 3-byte button read/write APIs exist in the `gsparta::protocol` library module).
 - **Scroll wheel** up/down (buttons 4 and 5) cannot be remapped in hardware on the G300/G300s.
 
 ---
@@ -210,21 +249,26 @@ gsparta --modify F3 --colour magenta --rate 500 --select F3 --print F3
 ## Development
 
 ```bash
-# Run unit tests (no mouse hardware required)
+# Run unit and mock-transport integration tests (no mouse hardware required)
 cargo test
 
 # Run Clippy lints
 cargo clippy --all-targets -- -D warnings
+
+# Check formatting
+cargo fmt -- --check
 ```
 
 ### Project Layout
 
-- `src/protocol.rs` — 35-byte HID mode report codec (`Mode`, `Colour`, `ReportRate`, `ModeConfig`) and unit tests
-- `src/keys.rs` — Mouse button, modifier, and USB HID keyboard scan-code lookup tables
-- `src/usb.rs` — RAII `G300sDevice` wrapper over `rusb` (`libusb-1.0`)
+- `src/protocol.rs` — 35-byte HID mode report codec (`Mode`, `Colour`, `ReportRate`, `ModeConfig`, factory defaults)
+- `src/keys.rs` — Typed `ButtonBinding`, `ButtonAction`, `Modifiers`, and USB HID keyboard scan-code tables
+- `src/profile.rs` — TOML & JSON profile snapshot serialization and validation
+- `src/usb.rs` — `MouseTransport` trait and RAII `G300sDevice` wrapper over `rusb` (`libusb-1.0`)
 - `src/cli.rs` — Order-preserving CLI argument parser (`lexopt`)
 - `src/error.rs` — Typed error definitions (`thiserror`)
-- `src/main.rs` — CLI entrypoint
+- `src/main.rs` — CLI session executor and mock-transport test suite
+- `contrib/99-logitech-g300s.rules` — Ready-to-install Linux `udev` rule
 
 ---
 

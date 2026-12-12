@@ -1,10 +1,14 @@
 mod cli;
 
+use std::fs;
 use std::io::{self, Write};
+use std::path::Path;
 use std::process;
 
-use cli::Action;
+use cli::{Action, ModeTarget, OutputFormat, ParsedCli};
 use gsparta::error::{Error, Result};
+use gsparta::keys::{BUTTON_ACTIONS, MODIFIERS, valid_hid_keys};
+use gsparta::profile::{ModeJson, ProfileSnapshot, ProfilesFile};
 use gsparta::protocol::{Mode, ModeConfig};
 use gsparta::usb::{G300sDevice, MouseTransport};
 
@@ -13,27 +17,76 @@ fn write_help(out: &mut impl Write) -> io::Result<()> {
         out,
         "{} {} - {}\n\
          Usage: gsparta [OPTIONS]\n\n\
-         Options:\n  \
-           -h, --help             Show this help message\n  \
-           -V, --version          Show version information\n  \
-           -a, --active           Print the currently active mode (read-only)\n  \
-           -p, --print <MODE>     Print configuration for MODE (F3, F4, F5)\n  \
-           -s, --select <MODE>    Select active MODE (F3, F4, F5)\n  \
-           -m, --modify <MODE>    Load MODE for subsequent modifications\n  \
-           -c, --colour <COLOUR>  Set LED colour (black, red, green, yellow, blue, magenta, cyan, white)\n  \
-           -r, --rate <HZ>        Set report rate (125, 250, 500, 1000)\n  \
-           -A..-D <DPI>           Set DPI slot 1..4 (250..4000)\n  \
-           -F, --default-dpi <N>  Set default DPI slot (1..4)\n  \
-           -S, --dpi-shift <DPI>  Set DPI shift value (250..4000)\n  \
-           -U, --no-dpi-shift     Disable DPI shift",
+         Query & Output Options:\n  \
+           -h, --help                 Show this help message\n  \
+           -V, --version              Show version information\n  \
+               --list-keys            List all valid button actions, modifiers, and HID keys\n  \
+           -a, --active               Print the currently active mode (read-only)\n  \
+           -p, --print <MODE|all>     Print configuration for MODE (F3, F4, F5, or all)\n  \
+               --short                Use concise output (e.g. bare mode name for --active)\n  \
+               --json                 Format --active and --print output as JSON\n\n\
+         Profile Management:\n  \
+           -s, --select <MODE>        Select active MODE (F3, F4, F5)\n  \
+           -m, --modify <MODE>        Load MODE for subsequent modification flags\n  \
+               --reset <MODE|all>     Reset MODE (or all) to Logitech G300s factory defaults\n  \
+               --export <PATH|->      Export all profiles as TOML to PATH (or stdout with '-')\n  \
+               --import <PATH>        Import profiles from a TOML file and write to mouse\n\n\
+         Mode Modification Options (must follow --modify <MODE>):\n  \
+           -c, --colour <COLOUR>      Set LED colour (black, red, green, yellow, blue, magenta, cyan, white)\n  \
+           -r, --rate <HZ>            Set report rate (125, 250, 500, 1000)\n  \
+           -A..-D <DPI>               Set DPI slot 1..4 (250..4000)\n  \
+           -F, --default-dpi <1..4>   Set default DPI slot\n  \
+           -S, --dpi-shift <DPI>      Set DPI shift value (250..4000) and enable DPI shift\n  \
+           -E, --enable-dpi-shift     Enable DPI shift keeping its stored DPI value\n  \
+           -U, --no-dpi-shift         Disable DPI shift\n  \
+           -1..9, --left, --right,\n  \
+           --middle, --G4..--G9 <KEY> Bind button 1..9 (e.g. Button8, ModeSwitch, LeftCtrl+Tab, NONE)",
         env!("CARGO_PKG_NAME"),
         env!("CARGO_PKG_VERSION"),
         env!("CARGO_PKG_DESCRIPTION"),
     )
 }
 
-fn write_mode(out: &mut impl Write, mode: Mode, cfg: &ModeConfig) -> io::Result<()> {
-    writeln!(out, "Printing Mode: {mode}")?;
+fn write_key_list(out: &mut impl Write) -> io::Result<()> {
+    writeln!(out, "Mouse Buttons & Actions:")?;
+    for action in BUTTON_ACTIONS {
+        writeln!(out, "  {action}")?;
+    }
+
+    writeln!(out, "\nModifiers:")?;
+    for modifier in MODIFIERS {
+        writeln!(out, "  {modifier}")?;
+    }
+
+    writeln!(out, "\nUSB HID Keys:")?;
+    let mut line = String::from("  ");
+    for key in valid_hid_keys() {
+        if line.len() + key.len() + 2 > 78 && line.len() > 2 {
+            writeln!(out, "{line}")?;
+            line.clear();
+            line.push_str("  ");
+        }
+        if line.len() > 2 {
+            line.push_str(", ");
+        }
+        line.push_str(key);
+    }
+    if line.len() > 2 {
+        writeln!(out, "{line}")?;
+    }
+    Ok(())
+}
+
+fn write_mode(
+    out: &mut impl Write,
+    mode: Mode,
+    cfg: &ModeConfig,
+    is_active: Option<bool>,
+) -> io::Result<()> {
+    match is_active {
+        Some(true) => writeln!(out, "Printing Mode: {mode} (ACTIVE)")?,
+        _ => writeln!(out, "Printing Mode: {mode}")?,
+    }
     match cfg.colour() {
         Some(c) => writeln!(out, "  Colour:              {c}")?,
         None => writeln!(out, "  Colour:              INVALID")?,
@@ -135,19 +188,20 @@ impl<T: MouseTransport, F: FnOnce() -> Result<T>> Session<T, F> {
     }
 }
 
-fn execute<T, F>(actions: Vec<Action>, open_fn: F, out: &mut impl Write) -> Result<()>
+fn execute<T, F>(parsed: ParsedCli, open_fn: F, out: &mut impl Write) -> Result<()>
 where
     T: MouseTransport,
     F: FnOnce() -> Result<T>,
 {
-    if actions.is_empty() {
+    if parsed.actions.is_empty() {
         let _ = write_help(out);
         return Ok(());
     }
 
+    let format = parsed.format;
     let mut session = Session::new(open_fn);
 
-    for action in actions {
+    for action in parsed.actions {
         match action {
             Action::Help => {
                 let _ = write_help(out);
@@ -162,14 +216,74 @@ where
                 );
                 return Ok(());
             }
+            Action::ListKeys => {
+                let _ = write_key_list(out);
+                return Ok(());
+            }
             Action::Active => {
                 let mode = session.open_device()?.active_mode()?;
-                let _ = writeln!(out, "Active Mode: {mode}");
+                match format {
+                    OutputFormat::Human => {
+                        let _ = writeln!(out, "Active Mode: {mode}");
+                    }
+                    OutputFormat::Short => {
+                        let _ = writeln!(out, "{mode}");
+                    }
+                    OutputFormat::Json => {
+                        let json = serde_json::to_string(&serde_json::json!({
+                            "active": mode.to_string(),
+                        }))?;
+                        let _ = writeln!(out, "{json}");
+                    }
+                }
             }
-            Action::Print(mode) => {
+            Action::Print(target) => {
                 session.flush_edit(out)?;
-                let cfg = session.open_device()?.load_mode(mode)?;
-                let _ = write_mode(out, mode, &cfg);
+                let dev = session.open_device()?;
+                match target {
+                    ModeTarget::Single(mode) => {
+                        let cfg = dev.load_mode(mode)?;
+                        match format {
+                            OutputFormat::Json => {
+                                let json = serde_json::to_string_pretty(&ModeJson::from_config(
+                                    mode, &cfg, None,
+                                ))?;
+                                let _ = writeln!(out, "{json}");
+                            }
+                            OutputFormat::Human | OutputFormat::Short => {
+                                let _ = write_mode(out, mode, &cfg, None);
+                            }
+                        }
+                    }
+                    ModeTarget::All => {
+                        let active = dev.active_mode().ok();
+                        let mut loaded = Vec::with_capacity(Mode::ALL.len());
+                        for mode in Mode::ALL {
+                            loaded.push((mode, dev.load_mode(mode)?));
+                        }
+                        match format {
+                            OutputFormat::Json => {
+                                let items: Vec<ModeJson> = loaded
+                                    .iter()
+                                    .map(|(mode, cfg)| {
+                                        ModeJson::from_config(
+                                            *mode,
+                                            cfg,
+                                            active.map(|a| a == *mode),
+                                        )
+                                    })
+                                    .collect();
+                                let json = serde_json::to_string_pretty(&items)?;
+                                let _ = writeln!(out, "{json}");
+                            }
+                            OutputFormat::Human | OutputFormat::Short => {
+                                for (mode, cfg) in &loaded {
+                                    let _ = write_mode(out, *mode, cfg, active.map(|a| a == *mode));
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Action::Select(mode) => {
                 session.flush_edit(out)?;
@@ -220,12 +334,66 @@ where
                     .ok_or(Error::ModeNotSelected("--dpi-shift"))?;
                 cfg.set_dpi_shift(dpi)?;
             }
+            Action::EnableDpiShift => {
+                let (_, cfg) = session
+                    .active_edit
+                    .as_mut()
+                    .ok_or(Error::ModeNotSelected("--enable-dpi-shift"))?;
+                cfg.enable_dpi_shift();
+            }
             Action::DisableDpiShift => {
                 let (_, cfg) = session
                     .active_edit
                     .as_mut()
                     .ok_or(Error::ModeNotSelected("--no-dpi-shift"))?;
                 cfg.disable_dpi_shift();
+            }
+            Action::SetButton { button, binding } => {
+                let (_, cfg) = session
+                    .active_edit
+                    .as_mut()
+                    .ok_or(Error::ModeNotSelected("-1..-9"))?;
+                cfg.set_button(button, binding)?;
+            }
+            Action::Reset(target) => {
+                session.flush_edit(out)?;
+                let modes: &[Mode] = match target {
+                    ModeTarget::Single(ref mode) => std::slice::from_ref(mode),
+                    ModeTarget::All => &Mode::ALL,
+                };
+                let dev = session.primed_device()?;
+                for &mode in modes {
+                    let _ = writeln!(out, "Resetting Mode: {mode}");
+                    let cfg = ModeConfig::factory_default(mode);
+                    dev.save_mode(mode, &cfg)?;
+                }
+            }
+            Action::Export(path) => {
+                session.flush_edit(out)?;
+                let dev = session.open_device()?;
+                let file = ProfilesFile {
+                    f3: Some(ProfileSnapshot::from_config(&dev.load_mode(Mode::F3)?)),
+                    f4: Some(ProfileSnapshot::from_config(&dev.load_mode(Mode::F4)?)),
+                    f5: Some(ProfileSnapshot::from_config(&dev.load_mode(Mode::F5)?)),
+                };
+                let toml_text = file.to_toml_string()?;
+                if path == Path::new("-") {
+                    let _ = write!(out, "{toml_text}");
+                } else {
+                    fs::write(&path, toml_text)?;
+                    let _ = writeln!(out, "Exported profiles to {}", path.display());
+                }
+            }
+            Action::Import(path) => {
+                session.flush_edit(out)?;
+                let content = fs::read_to_string(&path)?;
+                let file = ProfilesFile::from_toml_str(&content)?;
+                let configs = file.into_configs()?;
+                let dev = session.primed_device()?;
+                for (mode, cfg) in configs {
+                    let _ = writeln!(out, "Importing Mode: {mode}");
+                    dev.save_mode(mode, &cfg)?;
+                }
             }
         }
     }
@@ -235,9 +403,9 @@ where
 }
 
 fn run() -> Result<()> {
-    let actions = cli::parse_args()?;
+    let parsed = cli::parse_args()?;
     let mut stdout = io::stdout().lock();
-    execute(actions, G300sDevice::open, &mut stdout)
+    execute(parsed, G300sDevice::open, &mut stdout)
 }
 
 fn main() {
@@ -323,10 +491,10 @@ mod tests {
     #[test]
     fn active_and_print_are_strictly_read_only() {
         let state = MockState::new(Mode::F5);
-        let actions = cli::parse_from(["gsparta", "--active", "--print", "F5"]).unwrap();
+        let parsed = cli::parse_from(["gsparta", "--active", "--print", "F5"]).unwrap();
         let mut out = Vec::new();
 
-        execute(actions, || Ok(MockTransport(Rc::clone(&state))), &mut out).unwrap();
+        execute(parsed, || Ok(MockTransport(Rc::clone(&state))), &mut out).unwrap();
 
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("Active Mode: F5\n"));
@@ -339,27 +507,92 @@ mod tests {
     }
 
     #[test]
-    fn modify_flushes_before_print_and_restores_initial_mode() {
+    fn active_short_and_json_formats() {
+        let state = MockState::new(Mode::F4);
+        let mut out = Vec::new();
+        execute(
+            cli::parse_from(["gsparta", "--active", "--short"]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "F4\n");
+
+        let mut out = Vec::new();
+        execute(
+            cli::parse_from(["gsparta", "--active", "--json"]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), "{\"active\":\"F4\"}\n");
+    }
+
+    #[test]
+    fn print_all_marks_active_and_supports_json() {
+        let state = MockState::new(Mode::F4);
+        let mut out = Vec::new();
+        execute(
+            cli::parse_from(["gsparta", "--print", "all"]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("Printing Mode: F3\n"));
+        assert!(text.contains("Printing Mode: F4 (ACTIVE)\n"));
+        assert!(text.contains("Printing Mode: F5\n"));
+
+        let mut out = Vec::new();
+        execute(
+            cli::parse_from(["gsparta", "--print", "all", "--json"]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        let val: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        let arr = val.as_array().unwrap();
+        assert_eq!(arr.len(), 3);
+        assert_eq!(arr[0]["mode"], "F3");
+        assert_eq!(arr[0]["active"], false);
+        assert_eq!(arr[1]["mode"], "F4");
+        assert_eq!(arr[1]["active"], true);
+        assert_eq!(arr[2]["mode"], "F5");
+        assert_eq!(arr[2]["active"], false);
+    }
+
+    #[test]
+    fn modify_buttons_and_enable_dpi_shift_flushes_and_restores_mode() {
         let state = MockState::new(Mode::F5);
-        let actions = cli::parse_from([
-            "gsparta", "--modify", "F3", "--colour", "magenta", "--print", "F3",
+        let parsed = cli::parse_from([
+            "gsparta",
+            "--modify",
+            "F3",
+            "--colour",
+            "magenta",
+            "--G6",
+            "LeftCtrl+Tab",
+            "--enable-dpi-shift",
+            "--print",
+            "F3",
         ])
         .unwrap();
         let mut out = Vec::new();
 
-        execute(actions, || Ok(MockTransport(Rc::clone(&state))), &mut out).unwrap();
+        execute(parsed, || Ok(MockTransport(Rc::clone(&state))), &mut out).unwrap();
 
         let text = String::from_utf8(out).unwrap();
         assert!(
             text.contains("Saving Mode: F3\nPrinting Mode: F3\n  Colour:              magenta\n")
         );
+        assert!(text.contains("  G6:                  LeftCtrl + Tab\n"));
+
+        let st = state.borrow();
+        assert_eq!(st.modes[Mode::F3 as usize].colour(), Some(Colour::Magenta));
+        assert_eq!(st.modes[Mode::F3 as usize].dpi_shift(), Some(4000));
+        assert_eq!(st.active, Mode::F5);
         assert_eq!(
-            state.borrow().modes[Mode::F3 as usize].colour(),
-            Some(Colour::Magenta)
-        );
-        assert_eq!(state.borrow().active, Mode::F5);
-        assert_eq!(
-            state.borrow().calls,
+            st.calls,
             vec![
                 Call::LoadMode(Mode::F3),
                 Call::ActiveMode,
@@ -374,13 +607,13 @@ mod tests {
     #[test]
     fn explicit_select_skips_mode_restoration() {
         let state = MockState::new(Mode::F5);
-        let actions = cli::parse_from([
+        let parsed = cli::parse_from([
             "gsparta", "--modify", "F3", "--colour", "red", "--select", "F3",
         ])
         .unwrap();
         let mut out = Vec::new();
 
-        execute(actions, || Ok(MockTransport(Rc::clone(&state))), &mut out).unwrap();
+        execute(parsed, || Ok(MockTransport(Rc::clone(&state))), &mut out).unwrap();
 
         assert_eq!(state.borrow().active, Mode::F3);
         assert_eq!(
@@ -396,14 +629,78 @@ mod tests {
     }
 
     #[test]
+    fn reset_and_export_import_round_trip() {
+        let state = MockState::new(Mode::F3);
+        state.borrow_mut().modes[Mode::F4 as usize].set_colour(Colour::Red);
+
+        // Export to temp file (strictly read-only)
+        let tmp = std::env::temp_dir().join(format!("gsparta-test-{}.toml", std::process::id()));
+        let mut out = Vec::new();
+        execute(
+            cli::parse_from(["gsparta", "--export", tmp.to_str().unwrap()]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        assert!(
+            !state.borrow().calls.contains(&Call::Prime),
+            "--export must be strictly read-only"
+        );
+
+        // Reset F4 back to factory default (White)
+        out.clear();
+        execute(
+            cli::parse_from(["gsparta", "--reset", "F4"]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(
+            state.borrow().modes[Mode::F4 as usize].colour(),
+            Some(Colour::White)
+        );
+
+        // Import exported file — restores F4 back to Red
+        out.clear();
+        execute(
+            cli::parse_from(["gsparta", "--import", tmp.to_str().unwrap()]).unwrap(),
+            || Ok(MockTransport(Rc::clone(&state))),
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(
+            state.borrow().modes[Mode::F4 as usize].colour(),
+            Some(Colour::Red)
+        );
+
+        let _ = fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn list_keys_does_not_open_device() {
+        let parsed = cli::parse_from(["gsparta", "--list-keys"]).unwrap();
+        let mut out = Vec::new();
+        execute(
+            parsed,
+            || -> Result<MockTransport> { unreachable!("--list-keys must not open USB") },
+            &mut out,
+        )
+        .unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("ModeSwitch"));
+        assert!(text.contains("LeftCtrl"));
+        assert!(text.contains("Num+"));
+    }
+
+    #[test]
     fn setter_without_modify_errors_without_opening_device() {
         let opened = Rc::new(RefCell::new(false));
         let opened_clone = Rc::clone(&opened);
-        let actions = cli::parse_from(["gsparta", "--colour", "red"]).unwrap();
+        let parsed = cli::parse_from(["gsparta", "--colour", "red"]).unwrap();
         let mut out = Vec::new();
 
         let err = execute(
-            actions,
+            parsed,
             || -> Result<MockTransport> {
                 *opened_clone.borrow_mut() = true;
                 unreachable!()

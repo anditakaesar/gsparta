@@ -53,6 +53,21 @@ pub enum Error {
     #[error("mode must be selected with --modify before '{0}'")]
     ModeNotSelected(&'static str),
 
+    #[error("import file contains no profiles (expected at least one of [f3], [f4], [f5])")]
+    EmptyImportFile,
+
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error("TOML parse error: {0}")]
+    TomlParse(#[from] toml::de::Error),
+
+    #[error("TOML serialization error: {0}")]
+    TomlSerialize(#[from] toml::ser::Error),
+
+    #[error("JSON serialization error: {0}")]
+    JsonSerialize(#[from] serde_json::Error),
+
     #[error("CLI argument error: {0}")]
     Cli(#[from] lexopt::Error),
 }

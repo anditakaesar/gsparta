@@ -101,6 +101,21 @@ pub fn hid_key_code(name: &str) -> Option<u8> {
     })
 }
 
+/// Iterate over all valid bindable non-modifier USB HID key names.
+pub fn valid_hid_keys() -> impl Iterator<Item = &'static str> {
+    HID_KEYS
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter_map(|(idx, &key)| {
+            if (0xe0..=0xe7).contains(&idx) || key.starts_with("UNKNOWN:") {
+                None
+            } else {
+                Some(key)
+            }
+        })
+}
+
 /// Mouse button or hardware action stored in the low nibble of byte 0 of a button binding.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(u8)]

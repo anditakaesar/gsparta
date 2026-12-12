@@ -26,6 +26,9 @@ pub enum Mode {
 }
 
 impl Mode {
+    /// All onboard hardware profile modes in order.
+    pub const ALL: [Self; 3] = [Self::F3, Self::F4, Self::F5];
+
     /// USB HID report ID (`0xf3`, `0xf4`, `0xf5`) used for `GET_REPORT` / `SET_REPORT`.
     #[must_use]
     pub const fn report_id(self) -> u16 {

@@ -1,0 +1,71 @@
+[f3]
+colour = "black"
+report_rate = 500
+dpi = [
+    750,
+    1000,
+    1250,
+    1500,
+]
+default_dpi = 4
+dpi_shift = 4000
+dpi_shift_enabled = false
+
+[f3.buttons]
+left = "Button1"
+right = "Button2"
+middle = "Button3"
+g4 = "Button6"
+g5 = "Super_L + Tab"
+g6 = "Button7"
+g7 = "LeftAlt + Right"
+g8 = "ModeSwitch"
+g9 = "DPICycle"
+
+[f4]
+colour = "white"
+report_rate = 1000
+dpi = [
+    1000,
+    1250,
+    1500,
+    1750,
+]
+default_dpi = 3
+dpi_shift = 1000
+dpi_shift_enabled = true
+
+[f4.buttons]
+left = "Button1"
+right = "Button2"
+middle = "Button3"
+g4 = "C"
+g5 = "CapsLock"
+g6 = "NONE"
+g7 = "NONE"
+g8 = "ModeSwitch"
+g9 = "DPICycle"
+
+[f5]
+colour = "yellow"
+report_rate = 500
+dpi = [
+    1000,
+    1500,
+    1750,
+    2250,
+]
+default_dpi = 2
+dpi_shift = 1000
+dpi_shift_enabled = true
+
+[f5.buttons]
+left = "Button1"
+right = "Button2"
+middle = "Button3"
+g4 = "1"
+g5 = "Q"
+g6 = "R"
+g7 = "DPIShift"
+g8 = "ModeSwitch"
+g9 = "DPICycle"
