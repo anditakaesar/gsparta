@@ -1,6 +1,6 @@
 # gsparta
 
-Linux CLI configuration tool for **Logitech G300 / G300s** mice (`046d:c246`), written in Rust.
+Linux CLI configuration tool and optional live GUI inspector for **Logitech G300 / G300s** mice (`046d:c246`), written in Rust.
 
 The Logitech G300 and G300s share the same USB VID:PID (`046d:c246`) and store 3 onboard hardware profiles—known as **F3**, **F4**, and **F5**. Each mode stores its own LED colour, USB report rate, 4 DPI levels (plus default DPI and DPI shift), and 9 button bindings.
 
@@ -39,6 +39,8 @@ cargo run -- --active
 ### Optional GUI Inspector (`gsparta-gui`)
 
 An optional read-only desktop GUI built with `egui` / `eframe` (`glow` OpenGL renderer) uses Linux `hidraw` (without detaching the kernel HID driver) to live-track the active hardware profile (`F3`, `F4`, or `F5`), live active DPI, LED colour, report rate, and all 9 button bindings (`Button1`–`G9`) mapped onto the G300s mouse outline—highlighting buttons in real time as you click them, even when the window is in the background.
+
+![gsparta-gui live inspector showing Mode F4, 1000 Hz, 1500 DPI, and live Button1 click highlight](docs/1_Main_Feature.png)
 
 ```bash
 # Run live against a connected Logitech G300 / G300s (strictly read-only, no refresh needed)
