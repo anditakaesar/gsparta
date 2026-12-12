@@ -1,6 +1,8 @@
 pub mod error;
-#[cfg(feature = "gui")]
+#[cfg(all(feature = "gui", target_os = "linux"))]
 pub mod gui;
+#[cfg(all(feature = "gui", target_os = "linux"))]
+pub mod hidraw;
 pub mod keys;
 pub mod profile;
 pub mod protocol;

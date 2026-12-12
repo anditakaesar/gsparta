@@ -38,10 +38,10 @@ cargo run -- --active
 
 ### Optional GUI Inspector (`gsparta-gui`)
 
-An optional read-only desktop GUI built with `egui` / `eframe` (`glow` OpenGL renderer) displays the currently active hardware profile (`F3`, `F4`, or `F5`), LED colour, report rate, DPI slots, and all 9 button bindings (`Button1`–`G9`) mapped onto the G300s mouse outline.
+An optional read-only desktop GUI built with `egui` / `eframe` (`glow` OpenGL renderer) uses Linux `hidraw` (without detaching the kernel HID driver) to live-track the active hardware profile (`F3`, `F4`, or `F5`), live active DPI, LED colour, report rate, and all 9 button bindings (`Button1`–`G9`) mapped onto the G300s mouse outline—highlighting buttons in real time as you click them, even when the window is in the background.
 
 ```bash
-# Run against a connected Logitech G300 / G300s (strictly read-only)
+# Run live against a connected Logitech G300 / G300s (strictly read-only, no refresh needed)
 cargo run --features gui --bin gsparta-gui
 
 # Preview the GUI offline with stock factory defaults (no mouse required)
@@ -286,7 +286,8 @@ cargo fmt -- --check
 - `src/cli.rs` — Order-preserving CLI argument parser (`lexopt`)
 - `src/error.rs` — Typed error definitions (`thiserror`)
 - `src/main.rs` — CLI session executor and mock-transport test suite
-- `src/gui/` — Optional read-only `egui` inspector (`layout.rs`, `reader.rs`, `app.rs`; behind `--features gui`)
+- `src/gui/` — Optional read-only `egui` inspector (`layout.rs`, `diagram.rs`, `matcher.rs`, `monitor.rs`, `reader.rs`, `app.rs`; behind `--features gui`)
+- `src/hidraw.rs` — Non-intrusive Linux `hidraw` reader for live feature reports and input streams (behind `--features gui`)
 - `src/bin/gsparta-gui.rs` — Entry point for the optional `gsparta-gui` binary (`--demo`, `--mode`)
 - `assets/logitech_g300s_outline.svg` — Theme-tintable Logitech G300s vector outline used by `gsparta-gui`
 - `contrib/99-logitech-g300s.rules` — Ready-to-install Linux `udev` rule

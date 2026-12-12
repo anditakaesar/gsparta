@@ -7,7 +7,7 @@ description = "Linux CLI configuration tool for Logitech G300/G300s mice"
 readme = "README.md"
 
 [features]
-gui = ["dep:eframe", "dep:egui", "dep:egui_extras", "dep:winit"]
+gui = ["dep:eframe", "dep:egui", "dep:egui_extras", "dep:libc", "dep:winit"]
 
 [[bin]]
 name = "gsparta"
@@ -30,6 +30,7 @@ eframe = { version = "0.36", default-features = false, features = [
 egui = { version = "0.36", optional = true }
 egui_extras = { version = "0.36", features = ["svg"], optional = true }
 lexopt = "0.3"
+libc = { version = "0.2", optional = true }
 rusb = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

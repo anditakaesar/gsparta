@@ -1,5 +1,6 @@
-# Grant non-root access to the Logitech G300 / G300s (046d:c246) USB device.
+# Grant non-root access to the Logitech G300 / G300s (046d:c246) USB & hidraw interfaces.
 # Install with:
 #   sudo cp contrib/99-logitech-g300s.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload-rules && sudo udevadm trigger
 SUBSYSTEM=="usb", ATTR{idVendor}=="046d", ATTR{idProduct}=="c246", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c246", MODE="0660", TAG+="uaccess"

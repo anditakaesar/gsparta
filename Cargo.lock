@@ -1327,6 +1327,7 @@ dependencies = [
  "egui",
  "egui_extras",
  "lexopt",
+ "libc",
  "rusb",
  "serde",
  "serde_json",
