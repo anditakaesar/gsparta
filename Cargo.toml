@@ -1,0 +1,12 @@
+[package]
+name = "gsparta"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-only"
+description = "Linux CLI configuration tool for Logitech G300/G300s mice"
+readme = "README.md"
+
+[dependencies]
+lexopt = "0.3"
+rusb = "0.9"
+thiserror = "2"
