@@ -5,7 +5,7 @@ use rusb::{Context, DeviceHandle, Direction, Recipient, RequestType, UsbContext}
 
 use crate::error::{Error, Result};
 use crate::protocol::{
-    MODE_REPORT_LEN, Mode, ModeConfig, PRODUCT_ID, STATUS_REPORT_LEN, VENDOR_ID,
+    DeviceStatus, MODE_REPORT_LEN, Mode, ModeConfig, PRODUCT_ID, STATUS_REPORT_LEN, VENDOR_ID,
 };
 
 const HID_REQ_GET_REPORT: u8 = 0x01;
@@ -18,6 +18,14 @@ const USB_TIMEOUT: Duration = Duration::from_secs(1);
 pub trait MouseTransport {
     /// Read the currently active hardware profile mode without issuing USB writes.
     fn active_mode(&self) -> Result<Mode>;
+
+    /// Read the live hardware status (active mode and active DPI slot) without issuing USB writes.
+    fn device_status(&self) -> Result<DeviceStatus> {
+        Ok(DeviceStatus {
+            mode: self.active_mode()?,
+            active_dpi_slot: 0,
+        })
+    }
 
     /// Run the initialization sequence required before writing mode reports.
     fn prime(&self) -> Result<()>;
@@ -77,11 +85,8 @@ impl G300sDevice {
         })
     }
 
-    /// Read the currently active hardware profile mode (`F3`, `F4`, or `F5`).
-    ///
-    /// This performs a strictly read-only `HID GET_REPORT` on `0x03f0` and does not
-    /// require calling [`Self::prime`].
-    pub fn active_mode(&self) -> Result<Mode> {
+    /// Read the raw 4-byte `0x03f0` hardware status HID feature report (strictly read-only).
+    pub fn status_report(&self) -> Result<[u8; STATUS_REPORT_LEN]> {
         let req_type = rusb::request_type(Direction::In, RequestType::Class, Recipient::Interface);
         let mut buf = [0u8; STATUS_REPORT_LEN];
 
@@ -101,7 +106,22 @@ impl G300sDevice {
             });
         }
 
-        Mode::from_status_report(buf)
+        Ok(buf)
+    }
+
+    /// Read the currently active hardware profile mode (`F3`, `F4`, or `F5`).
+    ///
+    /// This performs a strictly read-only `HID GET_REPORT` on `0x03f0` and does not
+    /// require calling [`Self::prime`].
+    pub fn active_mode(&self) -> Result<Mode> {
+        Mode::from_status_report(self.status_report()?)
+    }
+
+    /// Read the live hardware status (active mode and active DPI slot) from `0x03f0`.
+    ///
+    /// Strictly read-only; does not require calling [`Self::prime`].
+    pub fn device_status(&self) -> Result<DeviceStatus> {
+        DeviceStatus::from_status_report(self.status_report()?)
     }
 
     /// Run the G300/G300s initialization control-transfer sequence before writing modes.
@@ -217,6 +237,10 @@ impl G300sDevice {
 impl MouseTransport for G300sDevice {
     fn active_mode(&self) -> Result<Mode> {
         Self::active_mode(self)
+    }
+
+    fn device_status(&self) -> Result<DeviceStatus> {
+        Self::device_status(self)
     }
 
     fn prime(&self) -> Result<()> {

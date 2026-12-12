@@ -86,6 +86,30 @@ impl FromStr for Mode {
     }
 }
 
+/// Live hardware status decoded from the 4-byte `0x03f0` `GET_REPORT` response.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceStatus {
+    /// Currently active hardware profile (`F3`, `F4`, or `F5`).
+    pub mode: Mode,
+    /// Currently active DPI slot index (`0..=3`, corresponding to DPI #1..=#4).
+    pub active_dpi_slot: usize,
+}
+
+impl DeviceStatus {
+    /// Decode active mode and active DPI slot from a 4-byte `0x03f0` `GET_REPORT` status response.
+    ///
+    /// Byte 1 packs the active mode in bits `5..=4` (`0=F3`, `1=F4`, `2=F5`) and the
+    /// active DPI slot index in bits `2..=1` (`0=#1`, `1=#2`, `2=#3`, `3=#4`).
+    pub fn from_status_report(report: [u8; STATUS_REPORT_LEN]) -> Result<Self> {
+        let mode = Mode::from_status_report(report)?;
+        let active_dpi_slot = usize::from((report[1] >> 1) & 0x03);
+        Ok(Self {
+            mode,
+            active_dpi_slot,
+        })
+    }
+}
+
 /// LED colour options supported by the G300/G300s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -692,6 +716,38 @@ mod tests {
             Mode::from_status_report([0xf0, 0x32, 0x00, 0x00]),
             Err(Error::InvalidStatusReport(_))
         ));
+    }
+
+    #[test]
+    fn decodes_device_status_mode_and_active_dpi_slot() {
+        assert_eq!(
+            DeviceStatus::from_status_report([0xf0, 0x00, 0x00, 0x00]).unwrap(),
+            DeviceStatus {
+                mode: Mode::F3,
+                active_dpi_slot: 0,
+            }
+        );
+        assert_eq!(
+            DeviceStatus::from_status_report([0xf0, 0x02, 0x00, 0x00]).unwrap(),
+            DeviceStatus {
+                mode: Mode::F3,
+                active_dpi_slot: 1,
+            }
+        );
+        assert_eq!(
+            DeviceStatus::from_status_report([0xf0, 0x14, 0x00, 0x00]).unwrap(),
+            DeviceStatus {
+                mode: Mode::F4,
+                active_dpi_slot: 2,
+            }
+        );
+        assert_eq!(
+            DeviceStatus::from_status_report([0xf0, 0x26, 0x00, 0x00]).unwrap(),
+            DeviceStatus {
+                mode: Mode::F5,
+                active_dpi_slot: 3,
+            }
+        );
     }
 
     #[test]
