@@ -277,3 +277,5 @@ cargo fmt -- --check
 `gsparta` is a Rust port based on [RatSlap](https://github.com/krayon/ratslap).
 
 Licensed under the **GNU General Public License v2.0 only** (`GPL-2.0-only`). See [LICENSE](LICENSE) for full text.
+
+> `gsparta` is an independent, unofficial open-source project and is not affiliated with or endorsed by Logitech. Logitech and G300/G300s are trademarks of their respective owners.
